@@ -1,5 +1,5 @@
 diff --git a/src/main/java/me/hexedhero/pp/entities/Pinata.java b/src/main/java/me/hexedhero/pp/entities/Pinata.java
-index 59f4230..f320d6d 100644
+index 59f4230..a339a97 100644
 --- a/src/main/java/me/hexedhero/pp/entities/Pinata.java
 +++ b/src/main/java/me/hexedhero/pp/entities/Pinata.java
 @@ -6,11 +6,17 @@ import java.lang.reflect.Method;
@@ -104,16 +104,17 @@ index 59f4230..f320d6d 100644
     @Nullable
     private final Location spawnLocation;
     @Nullable
-@@ -98,7 +113,7 @@ public class Pinata {
+@@ -98,7 +113,8 @@ public class Pinata {
     @Nullable
     private BossBar countdownBossBar = null;
     @Nullable
 -   private BukkitTask countdownTask = null;
 +   private ScheduledTask countdownTask = null; // Luma - Folia support
++   private final AtomicBoolean removed = new AtomicBoolean(false); // Luma - Folia support
     private final List<UUID> hitters = new ArrayList<>();
     private final Map<UUID, Long> lastHitTimes = new HashMap<>();
     private Player lastHitter = null;
-@@ -250,110 +265,118 @@ public class Pinata {
+@@ -250,123 +266,136 @@ public class Pinata {
        PinataParty.getInstance().getPinatas().add(this);
        if (this.CONFIG_BOSS_BAR_COUNTDOWN) {
           this.COUNTDOWN_START_COMMANDS.dispatchCommands();
@@ -260,35 +261,36 @@ index 59f4230..f320d6d 100644
 +                  Pinata.this.countdownBossBar.color(Pinata.BAR_COLORS[Pinata.RANDOM.nextInt(Pinata.BAR_COLORS.length)]); // Luma - Folia support
 +               }
 +            }
-+
-+            if (Pinata.this.bossBarCountdownSoundTick++ % Pinata.this.CONFIG_BOSS_BAR_COUNTDOWN_COUNT_INTERVAL == 0
-+                && currentTick.get() != length
-+                && currentTick.get() > 1) {
-+               for (Player var7 : Bukkit.getOnlinePlayers()) {
-+                  if (Common.shouldSeeBossBar(Pinata.this, var7, EBarType.COUNTDOWN)) {
-+                     new PluginSound("pinata.countdown.sounds.count").send(var7, false);
-+                  }
-+               }
-+            }
  
 -                     Pinata.this.countdownBossBar.removeAll();
 -                     Pinata.this.countdownBossBar.setVisible(false);
 -                     this.cancel();
 -                     Pinata.this.COUNTDOWN_END_COMMANDS.dispatchCommands();
 -                     Pinata.this.preSummonPinata();
-+            if (currentTick.get() >= length) {
-+               for (Player var8 : Bukkit.getOnlinePlayers()) {
-+                  if (Common.shouldSeeBossBar(Pinata.this, var8, EBarType.COUNTDOWN)) {
-+                     new PluginSound("pinata.countdown.sounds.end").send(var8, false);
++            if (Pinata.this.bossBarCountdownSoundTick++ % Pinata.this.CONFIG_BOSS_BAR_COUNTDOWN_COUNT_INTERVAL == 0
++                && currentTick.get() != length
++                && currentTick.get() > 1) {
++               for (Player var7 : Bukkit.getOnlinePlayers()) {
++                  if (Common.shouldSeeBossBar(Pinata.this, var7, EBarType.COUNTDOWN)) {
++                     new PluginSound("pinata.countdown.sounds.count").send(var7, false);
                    }
                 }
 -            })
 -            .runTaskTimer(PinataParty.getInstance(), 0L, 1L);
++            }
++
++            if (currentTick.get() >= length) {
++               for (Player var8 : Bukkit.getOnlinePlayers()) {
++                  if (Common.shouldSeeBossBar(Pinata.this, var8, EBarType.COUNTDOWN)) {
++                     new PluginSound("pinata.countdown.sounds.end").send(var8, false);
++                  }
++               }
 +
 +               // Luma start - Folia support: Doesn't need to be scheduled because Kyori's BossBar API is packet based
 +               for (Player player : Bukkit.getOnlinePlayers()) {
 +                  Pinata.this.countdownBossBar.removeViewer(player);
 +               }
++               Pinata.this.countdownBossBar = null;
 +               // Luma end - Folia support
 +               task.cancel();
 +               Pinata.this.COUNTDOWN_END_COMMANDS.dispatchCommands();
@@ -318,9 +320,10 @@ index 59f4230..f320d6d 100644
        });
     }
  
-@@ -361,11 +384,11 @@ public class Pinata {
+    private void summonPinata() {
        this.pinata = (Llama)this.spawnLocation.getWorld().spawnEntity(this.spawnLocation, EntityType.LLAMA);
-       if (!this.pinata.isValid()) {
+-      if (!this.pinata.isValid()) {
++      if (this.pinata == null || !this.pinata.isValid()) { // Luma - Folia support
           Common.tellConsole(
 -            true,
 -            "&c--- PINATA SPAWN ERROR ---",
@@ -333,9 +336,14 @@ index 59f4230..f320d6d 100644
 +             "&cThis is MOST likely caused by another plugin cancelling the spawn event,",
 +             "see plugins such as WorldGuard and set \"block-plugin-spawning\" in the config to false."
           );
++         // Luma start - Folia support: Don't continue if entity wasn't added
++         this.remove(true);
++         return;
++         // Luma end - Folia support
        }
  
-@@ -382,27 +405,28 @@ public class Pinata {
+       this.health = this.CONFIG_HEALTH;
+@@ -382,27 +411,28 @@ public class Pinata {
        this.pinata.setAdult();
        this.pinata.setColor(this.llamaColor);
        this.pinata.setSilent(true);
@@ -374,7 +382,7 @@ index 59f4230..f320d6d 100644
           }
        } catch (Exception var6) {
           Common.tellConsole(true, "&c--- PINATA SPAWN ERROR ---", "&cSomething went wrong when setting Pinata attributes,", "&cPlease report this!");
-@@ -433,26 +457,26 @@ public class Pinata {
+@@ -433,26 +463,26 @@ public class Pinata {
        this.hologram.setGravity(false);
        this.hologram.setCustomNameVisible(true);
        this.hologram.setMetadata("PinataParty", new FixedMetadataValue(PinataParty.getInstance(), true));
@@ -416,7 +424,7 @@ index 59f4230..f320d6d 100644
              }
           }
        }
-@@ -467,25 +491,25 @@ public class Pinata {
+@@ -467,25 +497,29 @@ public class Pinata {
        } else {
           this.SPAWN_COMMANDS.dispatchCommands();
           new PluginMessage("spawn")
@@ -450,17 +458,21 @@ index 59f4230..f320d6d 100644
 +             .applyColor()
 +             .send(Bukkit.getOnlinePlayers());
 +         // Luma start - Folia support
-+         ScheduleHelper.runTaskTimer(this.pinata, task -> {
++         ScheduledTask tickTask = ScheduleHelper.runTaskTimer(this.pinata, task -> {
 +            if (Pinata.this.tick()) {
 +               task.cancel();
              }
 -         }).runTaskTimer(PinataParty.getInstance(), 1L, 1L);
-+         }, 1L, 1L);
++         }, () -> ScheduleHelper.runTaskGlobal(() -> Pinata.this.remove(true)), 1L, 1L);
++         if (tickTask == null) {
++            this.remove(true);
++            return;
++         }
 +         // Luma end - Folia support
  
           for (Player var3 : Bukkit.getOnlinePlayers()) {
              HitHelper.getHitAmount().put(var3.getUniqueId(), 1);
-@@ -509,28 +533,28 @@ public class Pinata {
+@@ -509,28 +543,28 @@ public class Pinata {
  
     private void updatePinataName() {
        this.pinata
@@ -506,7 +518,7 @@ index 59f4230..f320d6d 100644
        }
     }
  
-@@ -538,33 +562,33 @@ public class Pinata {
+@@ -538,33 +572,33 @@ public class Pinata {
        if (this.healthBossBar != null) {
           if (this.bossBarHealthTick++ % this.CONFIG_BOSS_BAR_HEALTH_UPDATE_RATE_TITLE == 0) {
              this.healthBossBar
@@ -561,7 +573,7 @@ index 59f4230..f320d6d 100644
              }
           }
        }
-@@ -576,11 +600,11 @@ public class Pinata {
+@@ -576,11 +610,11 @@ public class Pinata {
              Class<Attribute> var1 = Attribute.class;
              Method var2 = var1.getMethod("valueOf", String.class);
              this.pinata
@@ -578,7 +590,7 @@ index 59f4230..f320d6d 100644
           } catch (Exception var15) {
           }
  
-@@ -603,16 +627,16 @@ public class Pinata {
+@@ -603,16 +637,16 @@ public class Pinata {
           }
  
           if (this.lastHitTime + 30000L < System.currentTimeMillis()) {
@@ -598,7 +610,7 @@ index 59f4230..f320d6d 100644
           this.increaseHue();
           if (this.nameTick++ % (this.CONFIG_SMOOTH_RAINBOW && VersionHelper.isRunningVersionSameOrNewer("1.16.0") ? 1 : 5) == 0) {
              this.updatePinataName();
-@@ -645,8 +669,8 @@ public class Pinata {
+@@ -645,8 +679,8 @@ public class Pinata {
              } else if (VersionHelper.isRunningVersionSameOrNewer("1.13.0")) {
                 try {
                    this.pinata
@@ -609,7 +621,7 @@ index 59f4230..f320d6d 100644
                 } catch (Exception var14) {
                 }
              } else if (this.carpetTick <= 0) {
-@@ -722,14 +746,14 @@ public class Pinata {
+@@ -722,14 +756,14 @@ public class Pinata {
                 }
              } else {
                 try {
@@ -626,7 +638,7 @@ index 59f4230..f320d6d 100644
              PathResult var21 = this.pinata.getPathfinder().getCurrentPath();
              if (var21 != null && (this.currentPath == null || this.currentPath.equals(var21))) {
                 this.pinata.getPathfinder().stopPathfinding();
-@@ -757,47 +781,47 @@ public class Pinata {
+@@ -757,47 +791,47 @@ public class Pinata {
                       double var9 = 2.0 * Math.sin(this.particleTick + (Math.PI * 2) * var29 / 3.0);
                       if (VersionHelper.isRunningVersionSameOrNewer("1.21.10")) {
                          this.pinata
@@ -702,7 +714,7 @@ index 59f4230..f320d6d 100644
                 }
              } else if (this.particlesStyle.equals(EParticlesStyle.FIRESTORM)) {
                 for (int var23 = 0; var23 < 2; var23++) {
-@@ -811,28 +835,28 @@ public class Pinata {
+@@ -811,28 +845,28 @@ public class Pinata {
                    }
  
                    this.pinata
@@ -751,7 +763,7 @@ index 59f4230..f320d6d 100644
                    }
  
                    if (RANDOM.nextDouble() <= 0.1) {
-@@ -841,101 +865,99 @@ public class Pinata {
+@@ -841,101 +875,99 @@ public class Pinata {
                 }
              } else if (this.particlesStyle.equals(EParticlesStyle.WATERWORKS)) {
                 this.pinata
@@ -932,7 +944,7 @@ index 59f4230..f320d6d 100644
                    if (RANDOM.nextDouble() > 0.3) {
                       if (VersionHelper.isRunningVersionSameOrNewer("1.21.10")) {
                          var31.getWorld().spawnParticle(Particle.DRAGON_BREATH, var31, 0, 0.0, 1.0, 0.0, RANDOM.nextDouble() / 8.0, 1.0F);
-@@ -958,78 +980,76 @@ public class Pinata {
+@@ -958,78 +990,76 @@ public class Pinata {
                          double var36 = 0.2 * (1.1 + Math.sin(this.particleTick * 1.5));
                          double var38 = 2.0 * Math.sin(this.particleTick + (Math.PI * 2) * var32 / 3.0);
                          DustOptions var11 = RANDOM.nextBoolean()
@@ -1074,32 +1086,37 @@ index 59f4230..f320d6d 100644
                    }
                 }
              }
-@@ -1047,30 +1067,43 @@ public class Pinata {
+@@ -1047,30 +1077,49 @@ public class Pinata {
           PinataParty.getInstance().getPinatas().remove(this);
        }
  
 -      if (this.healthBossBar != null) {
 -         this.healthBossBar.removeAll();
 -         this.healthBossBar.setVisible(false);
--      }
 +      // Luma start - Folia support
-+      for (Player player : Bukkit.getOnlinePlayers()) {
-+         if (this.healthBossBar != null) {
-+            this.healthBossBar.removeViewer(player);
-+         }
++      if (!this.removed.compareAndSet(false, true)) {
++         return;
+       }
++      // Luma end - Folia support
  
 -      if (this.countdownBossBar != null) {
 -         this.countdownBossBar.removeAll();
 -         this.countdownBossBar.setVisible(false);
 -         if (this.countdownTask != null) {
 -            this.countdownTask.cancel();
++      // Luma start - Folia support
++      for (Player player : Bukkit.getOnlinePlayers()) {
++         if (this.healthBossBar != null) {
++            this.healthBossBar.removeViewer(player);
++         }
++
 +         if (this.countdownBossBar != null) {
 +            this.countdownBossBar.removeViewer(player);
           }
        }
 +      // Luma end - Folia support
 +
-+      // Luma start - Folia support: Cancel outside of the loop, an orphaned countdown task summons an untracked pinata
++      // Luma start - Folia support: Cancel outside the loop, orphaned countdowns summon untracked pinatas
 +      if (this.countdownTask != null) {
 +         this.countdownTask.cancel();
 +      }
@@ -1131,7 +1148,7 @@ index 59f4230..f320d6d 100644
        }
     }
  
-@@ -1091,14 +1124,14 @@ public class Pinata {
+@@ -1091,14 +1140,14 @@ public class Pinata {
              }
  
              if (this.CONFIG_MATERIAL_WHITELIST
@@ -1149,7 +1166,7 @@ index 59f4230..f320d6d 100644
                 return;
              }
  
-@@ -1152,52 +1185,51 @@ public class Pinata {
+@@ -1152,52 +1201,51 @@ public class Pinata {
              }
  
              new PluginSound("pinata-abilities.teleport.sound").send(this.pinata);
@@ -1244,7 +1261,7 @@ index 59f4230..f320d6d 100644
           }
        }
  
-@@ -1212,14 +1244,14 @@ public class Pinata {
+@@ -1212,14 +1260,14 @@ public class Pinata {
           this.pinata.getWorld().spawnParticle(Particle.CRIT, this.pinata.getLocation(), 34, 0.75, 0.75, 0.75, 0.0);
  
           for (Entity var17 : this.pinata
@@ -1265,7 +1282,7 @@ index 59f4230..f320d6d 100644
                 if (Double.isFinite(var19.getX()) && Double.isFinite(var19.getY()) && Double.isFinite(var19.getZ())) {
                    var17.setVelocity(var19);
                 }
-@@ -1240,16 +1272,16 @@ public class Pinata {
+@@ -1240,16 +1288,16 @@ public class Pinata {
              this.pinata.getWorld().spawnParticle(Particle.INSTANT_EFFECT, this.pinata.getLocation(), 34, 0.75, 0.75, 0.75, 0.0, new Spell(Color.WHITE, 1.0F));
           } else {
              this.pinata
@@ -1292,7 +1309,7 @@ index 59f4230..f320d6d 100644
           }
        }
  
-@@ -1261,18 +1293,20 @@ public class Pinata {
+@@ -1261,18 +1309,20 @@ public class Pinata {
           }
  
           int var15 = (int)(
@@ -1317,7 +1334,7 @@ index 59f4230..f320d6d 100644
        }
  
        if (PinataParty.getInstance().checkForAbility(RANDOM, "speed-up")) {
-@@ -1283,8 +1317,8 @@ public class Pinata {
+@@ -1283,8 +1333,8 @@ public class Pinata {
           }
  
           int var16 = (int)(
@@ -1328,7 +1345,7 @@ index 59f4230..f320d6d 100644
           );
           if (this.cachedSpeedUpSpeedPotion == null) {
              this.cachedSpeedUpSpeedPotion = new PotionEffect(PotionEffectType.SPEED, var16, this.CONFIG_ABILITIES_SPEED_UP_LEVEL - 1, true, false);
-@@ -1292,12 +1326,12 @@ public class Pinata {
+@@ -1292,12 +1342,12 @@ public class Pinata {
  
           if (this.cachedSpeedUpDolphinsGracePotion == null && VersionHelper.isRunningVersionSameOrNewer("1.13.0")) {
              this.cachedSpeedUpDolphinsGracePotion = new PotionEffect(
@@ -1343,7 +1360,7 @@ index 59f4230..f320d6d 100644
              if (var20 instanceof Player && !var20.hasMetadata("NPC")) {
                 Player var21 = (Player)var20;
                 var21.addPotionEffect(this.cachedSpeedUpSpeedPotion);
-@@ -1320,86 +1354,100 @@ public class Pinata {
+@@ -1320,86 +1370,100 @@ public class Pinata {
           var7.add(0.0, 1.0, 0.0);
        }
  
@@ -1511,7 +1528,7 @@ index 59f4230..f320d6d 100644
        new PluginMessage("die").applyColor().send(Bukkit.getOnlinePlayers());
        this.playBeat("death-beat");
     }
-@@ -1428,13 +1476,12 @@ public class Pinata {
+@@ -1428,13 +1492,12 @@ public class Pinata {
  
        for (String var9 : var2.getKeys(false)) {
           if (!var9.equalsIgnoreCase("main-note")) {
