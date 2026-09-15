@@ -1,20 +1,21 @@
 diff --git a/src/main/java/me/hexedhero/pp/listeners/PlayerListener.java b/src/main/java/me/hexedhero/pp/listeners/PlayerListener.java
-index 44b9974..f70c7df 100644
+index 44b9974..d8642ef 100644
 --- a/src/main/java/me/hexedhero/pp/listeners/PlayerListener.java
 +++ b/src/main/java/me/hexedhero/pp/listeners/PlayerListener.java
-@@ -4,8 +4,10 @@ import me.hexedhero.pp.PinataParty;
+@@ -4,8 +4,11 @@ import me.hexedhero.pp.PinataParty;
  import me.hexedhero.pp.entities.Pinata;
  import me.hexedhero.pp.enums.EBarType;
  import me.hexedhero.pp.utils.Common;
 +import me.hexedhero.pp.utils.GlowHelper;
  import me.hexedhero.pp.utils.HitHelper;
 -import org.apache.commons.lang.math.RandomUtils;
++import net.kyori.adventure.bossbar.BossBar; // Luma - Fix stuck countdown boss bar
 +//import org.apache.commons.lang.math.RandomUtils; // Luma - VineFlower decompilation
 +import org.apache.commons.lang3.RandomUtils;
  import org.bukkit.Sound;
  import org.bukkit.entity.Entity;
  import org.bukkit.entity.Firework;
-@@ -24,13 +26,14 @@ public class PlayerListener implements Listener {
+@@ -24,13 +27,14 @@ public class PlayerListener implements Listener {
     public void a(PlayerJoinEvent var1) {
        Player var2 = var1.getPlayer();
        if (!var2.hasMetadata("NPC")) {
@@ -25,13 +26,14 @@ index 44b9974..f70c7df 100644
 +               var4.getHealthBossBar().addViewer(var2);
              }
  
-             if (var4.getCountdownBossBar() != null && Common.shouldSeeBossBar(var4, var2, EBarType.COUNTDOWN)) {
+-            if (var4.getCountdownBossBar() != null && Common.shouldSeeBossBar(var4, var2, EBarType.COUNTDOWN)) {
 -               var4.getCountdownBossBar().addPlayer(var2);
-+               var4.getCountdownBossBar().addViewer(var2);
++            if (Common.shouldSeeBossBar(var4, var2, EBarType.COUNTDOWN)) {
++               var4.showCountdownBossBar(var2); // Luma - Fix stuck countdown boss bar
              }
           }
        }
-@@ -61,6 +64,7 @@ public class PlayerListener implements Listener {
+@@ -61,6 +65,7 @@ public class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void c(PlayerQuitEvent var1) {
        HitHelper.getHitAmount().remove(var1.getPlayer().getUniqueId());
@@ -39,7 +41,7 @@ index 44b9974..f70c7df 100644
     }
  
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-@@ -77,16 +81,16 @@ public class PlayerListener implements Listener {
+@@ -77,18 +82,21 @@ public class PlayerListener implements Listener {
        if (!var2.hasMetadata("NPC")) {
           for (Pinata var4 : PinataParty.getInstance().getPinatas()) {
              if (var4.getHealthBossBar() != null) {
@@ -51,12 +53,18 @@ index 44b9974..f70c7df 100644
                 }
              }
  
-             if (var4.getCountdownBossBar() != null) {
+-            if (var4.getCountdownBossBar() != null) {
 -               var4.getCountdownBossBar().removePlayer(var2);
-+               var4.getCountdownBossBar().removeViewer(var2);
++            // Luma start - Fix stuck countdown boss bar: read once, the countdown can end on its region thread mid-handler
++            BossBar countdownBar = var4.getCountdownBossBar();
++            if (countdownBar != null) {
++               countdownBar.removeViewer(var2);
                 if (Common.shouldSeeBossBar(var4, var2, EBarType.COUNTDOWN)) {
 -                  var4.getCountdownBossBar().addPlayer(var2);
-+                  var4.getCountdownBossBar().addViewer(var2);
++                  var4.showCountdownBossBar(var2);
                 }
              }
++            // Luma end - Fix stuck countdown boss bar
           }
+       }
+    }

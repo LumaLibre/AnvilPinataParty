@@ -1,5 +1,5 @@
 diff --git a/src/main/java/me/hexedhero/pp/utils/ColorHelper.java b/src/main/java/me/hexedhero/pp/utils/ColorHelper.java
-index b0ede24..3efb720 100644
+index b0ede24..b01b200 100644
 --- a/src/main/java/me/hexedhero/pp/utils/ColorHelper.java
 +++ b/src/main/java/me/hexedhero/pp/utils/ColorHelper.java
 @@ -6,6 +6,9 @@ import java.util.Arrays;
@@ -12,7 +12,20 @@ index b0ede24..3efb720 100644
  import net.md_5.bungee.api.ChatColor;
  
  public class ColorHelper {
-@@ -25,7 +28,7 @@ public class ColorHelper {
+@@ -17,6 +20,12 @@ public class ColorHelper {
+       Pattern.compile("&#([A-Fa-f0-9]){6}"),
+       Pattern.compile("#([A-Fa-f0-9]){6}")
+    );
++   // Luma - Fix <rainbow> on boss bars: reads back the section-x-repeated hex form ChatColor.of() emits
++   private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.builder()
++      .character(LegacyComponentSerializer.SECTION_CHAR)
++      .hexColors()
++      .useUnusualXRepeatedCharacterHexFormat()
++      .build();
+ 
+    private ColorHelper() {
+    }
+@@ -25,7 +34,7 @@ public class ColorHelper {
        for (Pattern var2 : HEX_PATTERNS) {
           for (Matcher var3 = var2.matcher(var0); var3.find(); var3 = var2.matcher(var0)) {
              ChatColor var4 = getHexColorOrClosestLegacyColor(cleanHex(var3.group()));
@@ -21,13 +34,15 @@ index b0ede24..3efb720 100644
              String var6 = var0.substring(var3.end());
              var0 = var5 + var4 + var6;
           }
-@@ -34,6 +37,12 @@ public class ColorHelper {
+@@ -34,6 +43,14 @@ public class ColorHelper {
        return ChatColor.translateAlternateColorCodes('&', var0);
     }
  
 +   // Luma start - Folia support: Add method to convert colorized string to Component
++   // Luma - Fix <rainbow> on boss bars: colorize() first so this plugin's own hex patterns (the
++   // <#RRGGBB> that <rainbow> expands to) are translated instead of being deserialized literally
 +   public static Component colorizeToComponent(String text) {
-+      return LegacyComponentSerializer.legacyAmpersand().deserialize(text);
++      return LEGACY_SERIALIZER.deserialize(colorize(text));
 +   }
 +   // Luma end - Folia support
 +
