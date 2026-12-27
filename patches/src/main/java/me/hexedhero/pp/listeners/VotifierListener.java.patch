@@ -1,8 +1,8 @@
 diff --git a/src/main/java/me/hexedhero/pp/listeners/VotifierListener.java b/src/main/java/me/hexedhero/pp/listeners/VotifierListener.java
-index 0f56550..0e60bef 100644
+index 0f56550..4ffc3db 100644
 --- a/src/main/java/me/hexedhero/pp/listeners/VotifierListener.java
 +++ b/src/main/java/me/hexedhero/pp/listeners/VotifierListener.java
-@@ -17,13 +17,15 @@ public class VotifierListener implements Listener {
+@@ -17,24 +17,26 @@ public class VotifierListener implements Listener {
           String var2 = var1.getVote().getUsername();
           if (var2 != null && !var2.trim().isEmpty()) {
              Vote var3 = var1.getVote();
@@ -17,5 +17,21 @@ index 0f56550..0e60bef 100644
              });
 +            // Luma end - Folia support
           }
+       }
+    }
+ 
+    public static void sendTestVote(String var0, int var1) {
+       for (int var2 = 0; var2 < var1; var2++) {
+-         Vote var3 = new Vote();
+-         var3.setServiceName("PinataParty");
+-         var3.setUsername(var0);
+-         var3.setAddress("127.0.0.1");
+-         var3.setTimeStamp(new SimpleDateFormat("MM:dd:yyyy HH:mm:ss").format(System.currentTimeMillis()));
++         // Luma start - Don't use the no-arg Vote constructor, it doesn't exist in newer Votifier versions
++         Vote var3 = new Vote(
++            "PinataParty", var0, "127.0.0.1", new SimpleDateFormat("MM:dd:yyyy HH:mm:ss").format(System.currentTimeMillis())
++         );
++         // Luma end
+          Bukkit.getPluginManager().callEvent(new VotifierEvent(var3));
        }
     }
